@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import hashlib
+import os
+
+from diskcache import Cache
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
+
+from src.config import CONFIG
+from src.prompts import SYSTEM_PROMPT, build_user_prompt
+from src.vector_store import load_faiss_index
+
+
+def _normalize_question(question: str) -> str:
+    return " ".join(question.strip().lower().split())
+
+
+def _cache_key(index_path: str, question: str, provider: str, model_name: str, context: str) -> str:
+    context_fingerprint = hashlib.sha256(context.encode("utf-8")).hexdigest()
+    payload = (
+        f"{os.path.abspath(index_path)}|{_normalize_question(question)}|"
+        f"{provider}|{model_name}|{context_fingerprint}"
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def answer_question(index_path: str, question: str) -> tuple[str, bool]:
+    vectorstore = load_faiss_index(index_path)
+    docs = vectorstore.similarity_search(question, k=CONFIG.top_k)
+    context = "\n\n".join(doc.page_content for doc in docs)
+
+    if not context.strip():
+        return (
+            "I could not find relevant resume details. Please upload a clearer or more complete resume.",
+            False,
+        )
+
+    provider = CONFIG.llm_provider.lower().strip()
+    model_name = ""
+    if provider == "google":
+        if not CONFIG.google_api_key:
+            return ("Missing GOOGLE_API_KEY in .env. Add it and retry.", False)
+        model_name = CONFIG.google_model
+        llm = ChatGoogleGenerativeAI(
+            model=model_name,
+            google_api_key=CONFIG.google_api_key,
+            temperature=0.2,
+        )
+    elif provider == "openai":
+        if not CONFIG.openai_api_key:
+            return ("Missing OPENAI_API_KEY in .env. Add it and retry.", False)
+        model_name = CONFIG.openai_model
+        llm = ChatOpenAI(
+            model=model_name,
+            api_key=CONFIG.openai_api_key,
+            temperature=0.2,
+        )
+    else:
+        return ("Unsupported LLM_PROVIDER. Use 'google' or 'openai'.", False)
+
+    os.makedirs(CONFIG.cache_dir, exist_ok=True)
+    cache = Cache(CONFIG.cache_dir)
+    key = _cache_key(
+        index_path=index_path,
+        question=question,
+        provider=provider,
+        model_name=model_name,
+        context=context,
+    )
+    cached_answer = cache.get(key)
+    if cached_answer:
+        return (cached_answer, True)
+
+    prompt = build_user_prompt(context=context, question=question)
+    response = llm.invoke(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ]
+    )
+    answer = response.content
+    if isinstance(answer, str) and answer.strip():
+        cache.set(key, answer, expire=CONFIG.cache_ttl_seconds)
+    return (answer, False)
