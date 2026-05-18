@@ -20,6 +20,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+desktop.ini
 
 # Streamlit local settings
 .streamlit/secrets.toml

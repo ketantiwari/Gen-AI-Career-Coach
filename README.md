@@ -1,5 +1,7 @@
 # Gen AI Career Coach
 
+![Gen AI Career Coach App Preview](docs/app-preview.png)
+
 A Streamlit app that uses Retrieval-Augmented Generation (RAG) to analyze a resume and provide personalized career advice.
 
 ## Features
