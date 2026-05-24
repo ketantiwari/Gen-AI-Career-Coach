@@ -4,8 +4,6 @@ import hashlib
 import os
 
 from diskcache import Cache
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
 
 from src.config import CONFIG
 from src.prompts import SYSTEM_PROMPT, build_user_prompt
@@ -41,6 +39,13 @@ def answer_question(index_path: str, question: str) -> tuple[str, bool]:
     if provider == "google":
         if not CONFIG.google_api_key:
             return ("Missing GOOGLE_API_KEY in .env. Add it and retry.", False)
+        try:
+            from langchain_google_genai import ChatGoogleGenerativeAI
+        except Exception as exc:
+            return (
+                f"Google provider import failed ({exc}). Reinstall grpc/google packages or switch LLM_PROVIDER=openai.",
+                False,
+            )
         model_name = CONFIG.google_model
         llm = ChatGoogleGenerativeAI(
             model=model_name,
@@ -50,6 +55,10 @@ def answer_question(index_path: str, question: str) -> tuple[str, bool]:
     elif provider == "openai":
         if not CONFIG.openai_api_key:
             return ("Missing OPENAI_API_KEY in .env. Add it and retry.", False)
+        try:
+            from langchain_openai import ChatOpenAI
+        except Exception as exc:
+            return (f"OpenAI provider import failed ({exc}). Reinstall langchain-openai.", False)
         model_name = CONFIG.openai_model
         llm = ChatOpenAI(
             model=model_name,
