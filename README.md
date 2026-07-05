@@ -1,103 +1,172 @@
 # Gen AI Career Coach
 
-![Gen AI Career Coach App Preview](docs/app-preview.png)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/your-username/your-repo-name/ci.yml?branch=main&label=CI%20Build)
+![License](https://img.shields.io/github/license/your-username/your-repo-name?label=License)
+![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
 
-A Streamlit app that uses Retrieval-Augmented Generation (RAG) to analyze a resume and provide personalized career advice.
+A production-ready Streamlit application that utilizes **Retrieval-Augmented Generation (RAG)**, semantic keyword analysis, and dynamic document compilation to parse resumes, estimate ATS compatibility, and provide personalized, context-aware career coaching.
 
-## Updated UI Preview
-![Gen AI Career Coach - New Navigation](docs/app-preview.png)
+---
 
-## Features
-- Multi-page UX:
-  - Home: resume upload + career advice
-  - ATS Scorer: role-based ATS analysis
-  - Resume Studio: template-based editing + export
-- Upload a PDF resume
-- Resume fingerprinting and FAISS index reuse for same PDF
-- Auto-cleanup of old indexes using TTL
-- Prompt-response caching with TTL to reduce repeated LLM calls
-- ATS scoring with dynamic job role support (`Other` custom role)
-- ATS mechanical-fit checklist and missing-keyword detection (optional Groq enhancement)
-- Resume Studio exports: `.tex`, `.docx`, and optional `.pdf` (if `tectonic` or `pdflatex` installed)
-- Ask career questions and get context-aware responses
+## 🏗️ System Architecture
 
-## Tech Stack
-- Streamlit
-- LangChain
-- FAISS
-- HuggingFace sentence-transformers
-- PyPDF2
-- RapidFuzz
-- Gemini/OpenAI for Q&A (configurable)
-- Groq (optional) for ATS checklist/keyword enhancement
-
-## Setup
-1. Create virtual environment
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-2. Install dependencies
-```powershell
-pip install -r requirements.txt
-```
-3. Configure environment
-```powershell
-Copy-Item .env.example .env
-```
-Then update keys/settings in `.env`:
-```env
-LLM_PROVIDER=google
-GOOGLE_API_KEY=your_key_here
-GOOGLE_MODEL=gemini-2.5-flash
-
-# Optional OpenAI fallback
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4o-mini
-
-# Caching/cleanup
-CACHE_TTL_SECONDS=600
-INDEX_TTL_HOURS=6
-
-# Optional ATS LLM enhancement
-ATS_USE_LLM=true
-ATS_LLM_PROVIDER=groq
-GROQ_API_KEY=your_groq_key
-GROQ_MODEL=llama-3.1-8b-instant
+```mermaid
+graph TD
+    A[User PDF Upload] -->|resume_parser.py| B[Cleaned Plain Text]
+    B -->|get_or_build_faiss_index| C[FAISS Vector Index]
+    B -->|structure_resume_text| D[Structured Content Model]
+    
+    %% Q&A Loop
+    E[User Q&A Input] -->|answer_question| F[Similarity Search]
+    C -->|top_k context| F
+    F -->|context + query| G{Diskcache Check}
+    G -->|Cache Hit| H[Return Cached Advice]
+    G -->|Cache Miss| I[LLM API Gemini/OpenAI]
+    I -->|Store Answer| G
+    I -->|Return Fresh Advice| J[User UI Output]
+    
+    %% ATS Scorer
+    K[Target Job Role] -->|score_resume_for_role| L[Keyword/Section/Impact Heuristics]
+    B --> L
+    L -->|Base Score + Checklist| M{ATS LLM Enhanced?}
+    M -->|Yes| N[Groq Llama-3 API]
+    M -->|No| O[Show Heuristic Results]
+    N -->|Refined Suggestions| O
+    
+    %% Resume Studio
+    D -->|resume_studio.py| P[Live HTML Preview]
+    D -->|Export Formats| Q[Word DOCX Export]
+    D -->|Export Formats| R[LaTeX Source Export]
+    R -->|Tectonic/pdflatex| S[PDF Resume Export]
 ```
 
-## Run
-```powershell
-.\run_app.ps1
+---
+
+## 🌟 Core Features
+
+- **Retrieval-Augmented Q&A**: Asks context-aware career advice questions based on uploaded resume content.
+- **FAISS Vector Index Reuse**: Hashes PDF bytes to avoid regenerating vector embeddings for identical resumes. Includes automatic TTL cleanup.
+- **Response Caching**: Caches LLM prompts on disk to decrease repeated API queries, reducing token costs and improving user response times.
+- **ATS Scoring Engine**: Scores resumes out of 100 based on standard recruiter checklists (sections, action-word impact, and semantic keyword matching). Optionally integrates Groq for enhanced feedback.
+- **Resume Studio**: Provides templates (Classic ATS, Modern Clean, Minimal One-Page) with custom color/spacing configs. Supports live HTML previews and exports to `.docx`, `.tex`, and compiled `.pdf`.
+
+---
+
+## 📂 Project Structure
+
+```text
+Gen AI Career Coach
+├── .github/workflows/ci.yml # Continuous Integration build definition
+├── data/                    # App data directory (git ignored)
+│   ├── indexes/             # Local FAISS vector index files
+│   └── cache/               # LLM query response cache
+├── pages/                   # Streamlit Multipage layout
+│   ├── home_page.py         # Main upload page & career chat Advisor
+│   ├── 1_ATS_Scorer.py      # Job compatibility checker
+│   └── 2_Resume_Studio.py   # Resume template editor UI
+├── src/                     # Core application modules
+│   ├── config.py            # Dataclass environment validation
+│   ├── logger.py            # Rolling log config (stdout + logs/app.log)
+│   ├── resume_parser.py     # PDF reader & text aggregator
+│   ├── vector_store.py      # FAISS builder & cache manager
+│   ├── rag_pipeline.py      # Cache evaluator & LLM pipeline
+│   ├── ats_scorer.py        # Recruitment heuristic checker
+│   └── resume_studio.py     # HTML, DOCX, & LaTeX compiler
+├── tests/                   # Core Python unit test suite
+├── Dockerfile               # Multi-stage image build instructions
+├── docker-compose.yml       # Docker compose orchestration definition
+├── Makefile                 # Shortcuts for developer commands
+└── requirements.txt         # Project requirements manifest
 ```
-Fallback:
-```powershell
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.fileWatcherType none
+
+---
+
+## 🛠️ Local Development
+
+### Option 1: Native Installation
+
+1. **Install python packages**:
+   Make sure you have python 3.11 installed, then run:
+   ```bash
+   make install
+   ```
+2. **Configure environment settings**:
+   Copy the example env file and fill in your API keys:
+   ```bash
+   cp .env.example .env
+   ```
+3. **Launch the application**:
+   ```bash
+   make run
+   ```
+
+### Option 2: Running with Docker (Containerized)
+
+To build and run the entire application inside Docker (isolated from local Python versions):
+```bash
+# Build the Docker image
+make docker-build
+
+# Spin up the container on port 8501
+make docker-run
+```
+The application will be accessible at `http://localhost:8501`. Persistent data (`data/`) and log files (`logs/`) will be mapped back to your local workspace directory.
+
+---
+
+## 🧪 Testing
+
+To run the unit tests locally (which mock external model downloads and API calls to run in under 15 seconds):
+```bash
+make test
 ```
 
-## Project Structure
-- `app.py`: Streamlit entrypoint + named navigation (`st.navigation`)
-- `pages/home_page.py`: Home page (upload + career advice)
-- `src/resume_parser.py`: PDF text extraction + resume fingerprint
-- `src/vector_store.py`: chunking, embeddings, FAISS index build/load/reuse/cleanup
-- `src/rag_pipeline.py`: retrieval + LLM answer generation
-- `src/ats_scorer.py`: ATS scoring + mechanical-fit checklist + optional Groq enhancement
-- `src/job_roles.py`: predefined roles + custom role keyword inference
-- `src/resume_structurer.py`: extract editable resume sections from parsed text
-- `src/resume_studio.py`: Resume Studio backend engine (template style model, preview renderer, LaTeX/DOCX/PDF exports)
-- `src/session_state.py`: shared Streamlit session state defaults
-- `src/ui_shared.py`: shared UI status components
-- `pages/1_ATS_Scorer.py`: dedicated ATS scorer page
-- `pages/2_Resume_Studio.py`: Resume Studio UI page (guided editor, reorder, visibility toggles, live styled preview)
-- `src/prompts.py`: prompt templates
-- `src/config.py`: centralized settings
-- `run_app.ps1`: app runner with centralized Python bytecode cache
+Unit tests run automatically in **GitHub Actions** on every push or pull request to the `main` or `master` branches, as defined in `.github/workflows/ci.yml`.
 
-## Naming Clarification
-- `pages/2_Resume_Studio.py` is the Streamlit page UI.
-- `src/resume_studio.py` is the processing/rendering module used by that page.
-- Both are intended and should be pushed together.
+---
 
-## Notes
-- `all-MiniLM-L6-v2` is an open-source model and commonly used for free local embeddings.
-- ATS score is an estimator based on common ATS patterns; vendor-specific ATS scores vary by company.
+## 🚀 Deployment Instructions
+
+### 1. Deploying to Streamlit Community Cloud (Recommended)
+
+Streamlit Community Cloud is the fastest way to launch a live demo:
+
+1. **Push your code** to a public GitHub repository.
+2. Go to [Streamlit Community Cloud](https://share.streamlit.io/) and log in with your GitHub account.
+3. Click **New app**, then select your repository, branch (`main`), and set the main file path to:
+   `app.py`
+4. Click **Advanced settings** and paste your environment variables from `.env` into the **Secrets** text area (using TOML format), for example:
+   ```toml
+   LLM_PROVIDER = "google"
+   GOOGLE_API_KEY = "AIzaSy..."
+   INDEX_TTL_HOURS = 6
+   CACHE_TTL_SECONDS = 600
+   ```
+5. Click **Deploy!** Your app will be live and automatically rebuilds on every `git push`.
+
+### 2. Deploying to Render (Docker Containerized)
+
+To deploy the Docker image on Render for container-based operations:
+
+1. Sign up on [Render](https://render.com/) and click **New > Web Service**.
+2. Connect your GitHub repository.
+3. Choose **Docker** as the runtime. (Render will automatically detect the `Dockerfile` in the root).
+4. Add your **Environment Variables** in the Render Dashboard (using standard KEY=VALUE format).
+5. Specify the port mapping by adding `PORT=8501` to Render's environment config.
+6. Click **Deploy Web Service**.
+
+---
+
+## 🏷️ Setting up GitHub Releases (v1.0.0)
+
+To create a tagged release for your project v1.0.0:
+
+1. Tag the commit in your local git environment:
+   ```bash
+   git tag -a v1.0.0 -m "Release v1.0.0 - Production-ready MVP"
+   ```
+2. Push the tag to GitHub:
+   ```bash
+   git push origin v1.0.0
+   ```
+3. Go to the **Releases** section on your GitHub repository page and click **Draft a new release**. Select `v1.0.0` as the tag, write a brief title (e.g. `v1.0.0 Production MVP`), summarize the feature checklist, and publish!
