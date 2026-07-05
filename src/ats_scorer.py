@@ -9,6 +9,9 @@ from rapidfuzz import fuzz
 
 from src.config import CONFIG
 from src.job_roles import JOB_ROLE_SKILLS, infer_keywords_for_custom_role
+from src.logger import get_logger
+
+logger = get_logger("ats_scorer")
 
 
 @dataclass(frozen=True)
@@ -76,9 +79,11 @@ def _keyword_match_score(normalized_text: str, keywords: list[str]) -> tuple[int
 
 
 def score_resume_for_role(resume_text: str, role: str) -> ATSResult:
+    logger.info(f"Scoring resume for target role: '{role}'")
     normalized = _normalize(resume_text)
     role_keywords = JOB_ROLE_SKILLS.get(role) or infer_keywords_for_custom_role(role)
 
+    logger.info(f"Loaded {len(role_keywords)} keywords for role evaluation.")
     keyword_score, matched, missing = _keyword_match_score(normalized, role_keywords)
     section_total, per_section = _section_score(normalized)
     impact = _impact_score(resume_text)
@@ -86,11 +91,13 @@ def score_resume_for_role(resume_text: str, role: str) -> ATSResult:
     # Total = keywords(50) + sections(40) + impact(10)
     section_weighted = int(round((section_total / 100) * 40))
     total = max(0, min(100, keyword_score + section_weighted + impact))
+    logger.info(f"Base ATS scores - Total: {total}/100, Keywords: {keyword_score}/50, Sections: {section_weighted}/40, Impact: {impact}/10")
 
     recommendations = _build_mechanical_checklist(role=role, missing_keywords=missing, section_scores=per_section, impact=impact)
 
     llm_enhanced = False
     if CONFIG.ats_use_llm and CONFIG.ats_llm_provider.lower().strip() == "groq" and CONFIG.groq_api_key:
+        logger.info("ATS LLM enhancement is enabled. Running Groq LLM-enhanced recommendations...")
         enhanced_recs, enhanced_missing = _enhance_recommendations_with_groq(
             role=role,
             resume_text=resume_text,
@@ -102,6 +109,9 @@ def score_resume_for_role(resume_text: str, role: str) -> ATSResult:
             recommendations = enhanced_recs
             missing = enhanced_missing or missing
             llm_enhanced = True
+            logger.info("ATS recommendations successfully enhanced using Groq LLM.")
+    elif CONFIG.ats_use_llm:
+        logger.warning("ATS LLM enhancement enabled, but conditions not met (requires Groq provider and GROQ_API_KEY).")
 
     return ATSResult(
         role=role,
@@ -140,6 +150,7 @@ def _enhance_recommendations_with_groq(
         f"Resume snippet:\n{snippet}\n"
     )
     try:
+        logger.info(f"Querying Groq LLM model '{CONFIG.groq_model}' for enhanced suggestions")
         llm = ChatOpenAI(
             api_key=CONFIG.groq_api_key,
             base_url="https://api.groq.com/openai/v1",
@@ -151,6 +162,7 @@ def _enhance_recommendations_with_groq(
         start = text.find("{")
         end = text.rfind("}")
         if start == -1 or end == -1 or end <= start:
+            logger.warning(f"Could not parse valid JSON from Groq LLM response: {text[:150]}")
             return (base_recommendations, missing_keywords)
         payload = json.loads(text[start : end + 1])
         recs_raw = payload.get("recommendations", [])
@@ -169,8 +181,10 @@ def _enhance_recommendations_with_groq(
                 if kw and kw not in missing_clean:
                     missing_clean.append(kw)
         return (recs if recs else base_recommendations, missing_clean[:20])
-    except Exception:
+    except Exception as exc:
+        logger.error(f"Error querying Groq LLM for ATS enhancement: {exc}")
         return (base_recommendations, missing_keywords)
+
 
 
 def _build_mechanical_checklist(

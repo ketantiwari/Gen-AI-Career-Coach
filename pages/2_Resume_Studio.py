@@ -4,6 +4,7 @@ import hashlib
 
 import streamlit as st
 
+from src.logger import get_logger
 from src.resume_studio import (
     SECTION_KEYS,
     SECTION_LABELS,
@@ -16,6 +17,10 @@ from src.resume_studio import (
     render_latex,
     render_preview_html,
 )
+
+logger = get_logger("resume_studio_page")
+logger.info("Resume Studio page loaded")
+
 from src.resume_structurer import structure_resume_text
 from src.session_state import init_resume_session_state
 from src.ui_shared import render_resume_status_card
@@ -272,10 +277,15 @@ with right_col:
     pdf_hash_payload = f"{selected_template}|{style_model}|{latex_output}"
     pdf_key = hashlib.sha256(pdf_hash_payload.encode("utf-8")).hexdigest()
     if st.button("Prepare PDF", use_container_width=True):
+        logger.info(f"User requested PDF compilation for template: '{selected_template}'")
         pdf_bytes, pdf_message = compile_pdf_from_latex(latex_output)
         st.session_state["studio_pdf_key"] = pdf_key
         st.session_state["studio_pdf_bytes"] = pdf_bytes
         st.session_state["studio_pdf_message"] = pdf_message
+        if pdf_bytes:
+            logger.info("PDF compiled and cached successfully for download.")
+        else:
+            logger.error(f"PDF compilation failed: {pdf_message}")
 
     stored_pdf_key = st.session_state.get("studio_pdf_key")
     stored_pdf_bytes = st.session_state.get("studio_pdf_bytes")
@@ -291,3 +301,4 @@ with right_col:
         st.success(stored_pdf_message or "PDF generated successfully.")
     else:
         st.info(stored_pdf_message or "Click 'Prepare PDF' to regenerate PDF from the edited resume.")
+

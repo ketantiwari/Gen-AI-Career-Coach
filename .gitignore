@@ -36,3 +36,8 @@ data/cache/
 *.swo
 Thumbs.db
 .DS_Store
+
+# Log files
+logs/
+*.log
+

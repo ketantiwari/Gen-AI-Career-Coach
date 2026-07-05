@@ -4,9 +4,12 @@ import streamlit as st
 
 from src.ats_scorer import score_resume_for_role
 from src.job_roles import available_roles
+from src.logger import get_logger
 from src.session_state import init_resume_session_state
 from src.ui_shared import render_resume_status_card
 
+logger = get_logger("ats_scorer_page")
+logger.info("ATS Scorer page loaded")
 
 init_resume_session_state()
 
@@ -25,10 +28,13 @@ if selected_role == "Other (Custom Role)":
 
 if st.button("Run ATS Score", type="primary"):
     if selected_role == "Other (Custom Role)" and not custom_role.strip():
+        logger.warning("Rejected ATS score execution: custom role was left blank.")
         st.warning("Please enter your preferred job role.")
     else:
         role_for_scoring = custom_role.strip() if custom_role.strip() else selected_role
+        logger.info(f"User triggered ATS score evaluation for role: '{role_for_scoring}'")
         ats = score_resume_for_role(st.session_state["resume_text"], role_for_scoring)
+        logger.info(f"ATS evaluation completed. Score: {ats.score}/100")
         st.metric(label=f"ATS Score for {ats.role}", value=f"{ats.score}/100")
         st.progress(ats.score / 100)
         st.caption(ats.estimator_note)
@@ -42,3 +48,4 @@ if st.button("Run ATS Score", type="primary"):
             st.write(" | ".join(ats.missing_keywords[:20]))
         else:
             st.write("No major keyword gaps found.")
+

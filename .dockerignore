@@ -1,0 +1,45 @@
+# Exclude version control and CI/CD
+.git
+.github
+.gitignore
+.dockerignore
+
+# Exclude local environment configurations
+.env
+.env.*
+!.env.example
+
+# Exclude python environments and packages
+.venv/
+venv/
+env/
+ENV/
+build/
+dist/
+*.egg-info/
+
+# Exclude python cache and compiled objects
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/*.pyd
+**/*.so
+
+# Exclude testing and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+
+# Exclude local database indexes, cache, and logs
+data/
+logs/
+
+# Exclude local documents and workspace tooling
+docs/
+Makefile
+README.md
+LICENSE
+docker-compose.yml

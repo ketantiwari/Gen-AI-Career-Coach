@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import streamlit as st
+from src.logger import get_logger
+
+logger = get_logger("app")
+logger.info("Initializing Gen AI Career Coach application navigation")
 
 st.set_page_config(page_title="Gen AI Career Coach", page_icon=":briefcase:", layout="wide")
 
