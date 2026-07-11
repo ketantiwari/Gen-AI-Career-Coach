@@ -4,7 +4,7 @@ langchain-community==0.3.24
 langchain-openai==0.3.19
 langchain-google-genai==2.1.5
 langchain-huggingface==0.1.2
-faiss-cpu==1.11.0
+faiss-cpu
 sentence-transformers==3.4.1
 pypdf2==3.0.1
 python-dotenv==1.0.1
