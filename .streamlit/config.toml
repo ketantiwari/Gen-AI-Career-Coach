@@ -1,0 +1,4 @@
+[server]
+# Disable the local file watcher in production to save resources
+# and bypass the known 'torch.classes' attribute lookup bug.
+fileWatcherType = "none"
